@@ -1,0 +1,15 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(10);
+select has_table('public','profiles','auth profiles table exists');
+select has_table('public','cafes','tenant table exists');
+select has_table('public','reservations','reservations table exists');
+select has_table('public','reservation_tables','table allocations table exists');
+select has_table('public','payments','payment ledger table exists');
+select has_table('public','loyalty_transactions','loyalty ledger table exists');
+select ok((select relrowsecurity from pg_class where oid='public.reservations'::regclass),'reservation RLS is enabled');
+select has_function('public','reserve_tables',array['uuid','uuid','timestamp with time zone','integer','boolean','text','text','text'],'atomic reservation function exists');
+select has_function('public','redeem_loyalty',array['uuid','integer','uuid'],'loyalty redemption is bound to an owned reservation');
+select ok((select relrowsecurity from pg_class where oid='public.loyalty_accounts'::regclass),'loyalty account RLS is enabled');
+select * from finish();
+rollback;
