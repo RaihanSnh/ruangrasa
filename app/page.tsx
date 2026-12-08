@@ -1,69 +1,18 @@
-import Image from "next/image";
+import Link from "next/link";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Coffee, MapPin, MoveRight, Sparkles } from "lucide-react";
+import { getCafes } from "@/lib/data/cafes";
+import { Suspense } from "react";
+import { connection } from "next/server";
 
-export default function Home() {
-  return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
-  );
+export default function Home(){return <Suspense fallback={<main className="landing"><div className="page-loading">Memuat daftar kafe...</div></main>}><HomeContent/></Suspense>}
+async function HomeContent(){
+ await connection();const cafes=await getCafes();const featured=cafes[0];
+ return <main className="landing">
+  <nav className="topbar wrap"><Link className="brand" href="/"><span className="brand-mark"><Coffee size={19}/></span> ruang<span>rasa</span></Link><div className="nav-links"><Link href="/cafes">Daftar kafe</Link><Link href="/dashboard">Reservasi saya</Link></div><div className="nav-actions"><Link className="login-link" href="/login">Masuk</Link><Link className="button button-dark button-small" href="/onboard">Daftarkan kafe <ArrowUpRight size={15}/></Link></div></nav>
+  <section className="hero wrap"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-dot"/> CARI TEMPAT, ATUR WAKTU</div><h1>Temukan kafe<br/>untuk <em>rencanamu.</em></h1><p>Cek ruang, fasilitas, menu, dan jam buka sebelum memesan meja. Pilih kafe lalu tentukan waktu kunjunganmu.</p><div className="hero-ctas"><Link className="button button-dark" href="/cafes">Jelajahi kafe <ArrowRight size={17}/></Link><a className="text-cta" href="#pilihan">Lihat kafe terdaftar <ArrowDownRight size={16}/></a></div><div className="hero-proof"><span className="proof-mark"><Coffee size={16}/></span><div><strong>Detail sebelum memesan</strong><small>Ruang, kapasitas, akses, dan menu</small></div></div></div><Link className="hero-art" href={featured?`/cafes/${featured.slug}`:"/cafes"} aria-label={featured?`Lihat ${featured.name}`:"Jelajahi kafe"}><div className="hero-photo" style={featured?.cover_url?{backgroundImage:`linear-gradient(180deg,transparent 42%,rgba(33,27,20,.68)),url(${featured.cover_url})`}:undefined}><div className="photo-label"><span>{featured?"KAFE TERDAFTAR":"MULAI JELAJAHI"}</span><strong>{featured?.name??"Pilih kafe untuk dikunjungi"}</strong><span><MapPin size={13}/> {featured?.city??"Temukan pilihan di katalog"}</span></div></div><div className="floating-note"><Sparkles size={16}/><span>Atur kunjunganmu<br/><b>langsung dari halaman kafe</b></span></div><div className="hero-count"><strong>{String(cafes.length).padStart(2,"0")}</strong><span>kafe<br/>terdaftar</span></div></Link></section>
+  <section className="search-band"><div className="wrap search-content"><div><span className="eyebrow">MULAI MENJELAJAHI</span><h2>Temukan tempat yang cocok.</h2></div><Link className="search-pill" href="/cafes"><span className="search-icon"><MapPin size={18}/></span><span><small>Telusuri daftar kafe</small><strong>{cafes.length?`${cafes.length} pilihan tersedia`:"Lihat kafe yang sudah terdaftar"}</strong></span><ArrowRight size={20}/></Link></div></section>
+  <section className="section wrap" id="pilihan"><div className="section-heading"><div><span className="eyebrow">KAFE TERDAFTAR</span><h2>Pilih tempat untuk dikunjungi.</h2></div><Link className="underlined-link" href="/cafes">Lihat semua <MoveRight size={17}/></Link></div><div className="cafe-grid">{cafes.slice(0,3).map((cafe,index)=><Link className={`cafe-card cafe-card-${index+1}`} key={cafe.id} href={`/cafes/${cafe.slug}`}><div className="cafe-card-image" style={cafe.cover_url?{backgroundImage:`linear-gradient(180deg,transparent 20%,rgba(29,25,21,.68)),url(${cafe.cover_url})`}:undefined}><span className="card-number">{String(index+1).padStart(2,"0")}</span><span className="card-open">Lihat detail <ArrowUpRight size={15}/></span></div><div className="cafe-card-info"><div><h3>{cafe.name}</h3><p><MapPin size={13}/>{cafe.city}</p></div><span className="rating">Buka halaman <ArrowUpRight size={13}/></span></div></Link>)}</div>{cafes.length===0&&<div className="empty-cafes"><Coffee size={22}/><div><strong>Belum ada kafe di katalog.</strong><p>Pemilik kafe dapat mendaftarkan tempatnya. Setelah terdaftar, halaman dan jadwal akan tampil di sini.</p></div><Link href="/onboard">Daftarkan kafe <ArrowRight size={15}/></Link></div>}</section>
+  <section className="manifesto"><div className="wrap manifesto-inner"><div className="manifesto-side"><span className="eyebrow">UNTUK PEMILIK KAFE</span><span className="manifesto-symbol">+</span></div><div className="manifesto-copy"><p>Kelola halaman kafe dan reservasi <em>dari satu dashboard.</em></p><span>Atur ruang, meja, menu, dan kebijakan untuk tamu.</span></div><Link className="round-arrow" href="/onboard" aria-label="Daftarkan kafe"><ArrowUpRight/></Link></div></section>
+  <footer className="footer wrap"><Link className="brand" href="/"><span className="brand-mark"><Coffee size={18}/></span> ruang<span>rasa</span></Link><p>Informasi dan reservasi kafe dalam satu tempat.</p><div><Link href="/cafes">Jelajahi</Link><Link href="/onboard">Untuk pemilik kafe</Link></div><small>© 2026 ruangrasa</small></footer>
+ </main>
 }
