@@ -1,0 +1,5 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireCafeMembership } from "@/lib/authz";
+const schema=z.object({label:z.string().trim().min(1).max(30).optional(),capacity:z.number().int().min(1).max(30).optional(),status:z.enum(["ACTIVE","MAINTENANCE","INACTIVE"]).optional()}).refine(v=>Object.keys(v).length>0);
+export async function PATCH(request:Request,context:RouteContext<"/api/admin/[cafeId]/tables/[id]">){const {cafeId,id}=await context.params;const access=await requireCafeMembership(cafeId,["ADMIN"]);if(access.status!==200)return NextResponse.json({error:"Hanya Admin kafe yang dapat mengelola meja."},{status:access.status});const input=schema.safeParse(await request.json());if(!input.success)return NextResponse.json({error:"Perubahan meja tidak valid."},{status:400});const {data,error}=await access.supabase.from("cafe_tables").update({...input.data,...(input.data.status?{status:input.data.status}:{})}).eq("id",id).eq("cafe_id",cafeId).select().single();if(error)return NextResponse.json({error:error.message},{status:404});return NextResponse.json({data});}

@@ -1,0 +1,5 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireCafeMembership } from "@/lib/authz";
+const schema=z.object({approve:z.boolean()});
+export async function PATCH(request:Request,context:RouteContext<"/api/admin/[cafeId]/change-requests/[id]">){const {cafeId,id}=await context.params;const input=schema.safeParse(await request.json());if(!input.success)return NextResponse.json({error:"Tinjauan tidak valid."},{status:400});const access=await requireCafeMembership(cafeId);if(access.status!==200)return NextResponse.json({error:"Akses ditolak."},{status:access.status});const {data:change}=await access.supabase.from("reservation_change_requests").select("id,cafe_id").eq("id",id).eq("cafe_id",cafeId).maybeSingle();if(!change)return NextResponse.json({error:"Permintaan perubahan tidak ditemukan."},{status:404});const {data,error}=await access.supabase.rpc("process_reservation_change",{p_request_id:id,p_approve:input.data.approve});if(error)return NextResponse.json({error:error.message},{status:409});return NextResponse.json({data});}

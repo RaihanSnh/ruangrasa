@@ -1,0 +1,5 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireCafeMembership } from "@/lib/authz";
+const schema=z.object({roomId:z.uuid(),name:z.string().trim().min(2).max(80),tableIds:z.array(z.uuid()).min(2).max(12)});
+export async function POST(request:Request,context:RouteContext<"/api/admin/[cafeId]/table-combinations">){const {cafeId}=await context.params;const access=await requireCafeMembership(cafeId,["ADMIN"]);if(access.status!==200)return NextResponse.json({error:"Hanya Admin yang dapat mengatur kombinasi meja."},{status:access.status});const input=schema.safeParse(await request.json());if(!input.success)return NextResponse.json({error:"Kombinasi meja tidak valid."},{status:400});const {data,error}=await access.supabase.rpc("configure_table_combination",{p_cafe_id:cafeId,p_room_id:input.data.roomId,p_name:input.data.name,p_table_ids:input.data.tableIds});if(error)return NextResponse.json({error:error.message},{status:409});return NextResponse.json({data},{status:201});}
