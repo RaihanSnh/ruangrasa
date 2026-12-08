@@ -1,0 +1,3 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+export async function GET(){try{const supabase=await createClient();const {data:{user}}=await supabase.auth.getUser();if(!user)return NextResponse.json({error:"Unauthorized"},{status:401});const {data,error}=await supabase.from("loyalty_accounts").select("id,cafe_id,balance,cafes(name),loyalty_transactions(id,points_delta,kind,note,created_at)").eq("customer_id",user.id);if(error)throw error;return NextResponse.json({data});}catch{return NextResponse.json({error:"Loyalty belum dapat dimuat."},{status:503});}}
