@@ -1,7 +1,43 @@
-import {NextResponse} from "next/server";
-import {z} from "zod";
-import {requireCafeMembership} from "@/lib/authz";
+import { NextResponse } from "next/server";
+import { requireCafeMembership } from "@/lib/authz";
+import { parseOpeningHoursPayload } from "@/lib/domain/opening-hours";
 
-const schema=z.object({days:z.array(z.object({weekday:z.number().int().min(0).max(6),opens:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),closes:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),isClosed:z.boolean()}).refine(day=>day.isClosed||(day.opens!==null&&day.closes!==null&&day.opens<day.closes),{message:"Jam buka harus lebih awal daripada jam tutup."})).length(7).superRefine((days,ctx)=>{if(new Set(days.map(day=>day.weekday)).size!==7)ctx.addIssue({code:"custom",message:"Setiap hari hanya boleh muncul sekali."})})});
-export async function GET(_request:Request,context:RouteContext<"/api/admin/[cafeId]/hours">){const {cafeId}=await context.params;const access=await requireCafeMembership(cafeId,["ADMIN"]);if(access.status!==200)return NextResponse.json({error:"Akses ditolak."},{status:access.status});const {data,error}=await access.supabase.from("cafe_opening_hours").select("weekday,opens,closes,is_closed").eq("cafe_id",cafeId).order("weekday");if(error)return NextResponse.json({error:error.message},{status:500});return NextResponse.json({data});}
-export async function PUT(request:Request,context:RouteContext<"/api/admin/[cafeId]/hours">){const {cafeId}=await context.params;const access=await requireCafeMembership(cafeId,["ADMIN"]);if(access.status!==200)return NextResponse.json({error:"Akses ditolak."},{status:access.status});const input=schema.safeParse(await request.json());if(!input.success)return NextResponse.json({error:"Jadwal harus berisi tujuh hari dengan jam yang benar."},{status:400});const rows=input.data.days.map(day=>({cafe_id:cafeId,weekday:day.weekday,opens:day.isClosed?null:day.opens,closes:day.isClosed?null:day.closes,is_closed:day.isClosed}));const {data,error}=await access.supabase.from("cafe_opening_hours").upsert(rows,{onConflict:"cafe_id,weekday"}).select();if(error)return NextResponse.json({error:error.message},{status:409});return NextResponse.json({data});}
+export async function GET(_request: Request, context: RouteContext<"/api/admin/[cafeId]/hours">) {
+  const { cafeId } = await context.params;
+  const access = await requireCafeMembership(cafeId, ["ADMIN"]);
+  if (access.status !== 200) return NextResponse.json({ error: "Akses ditolak." }, { status: access.status });
+  const { data, error } = await access.supabase
+    .from("cafe_opening_hours")
+    .select("weekday,opens,closes,is_closed")
+    .eq("cafe_id", cafeId)
+    .order("weekday");
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ data });
+}
+
+export async function PUT(request: Request, context: RouteContext<"/api/admin/[cafeId]/hours">) {
+  const { cafeId } = await context.params;
+  const access = await requireCafeMembership(cafeId, ["ADMIN"]);
+  if (access.status !== 200) return NextResponse.json({ error: "Akses ditolak." }, { status: access.status });
+
+  const parsed = parseOpeningHoursPayload(await request.json());
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
+
+  const rows = parsed.days.map((day) => ({
+    cafe_id: cafeId,
+    weekday: day.weekday,
+    opens: day.opens,
+    closes: day.closes,
+    is_closed: day.is_closed,
+  }));
+
+  const { data, error } = await access.supabase
+    .from("cafe_opening_hours")
+    .upsert(rows, { onConflict: "cafe_id,weekday" })
+    .select();
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 409 });
+  return NextResponse.json({ data });
+}
