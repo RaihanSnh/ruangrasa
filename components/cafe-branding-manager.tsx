@@ -1,13 +1,141 @@
 "use client";
 
-import {useState} from "react";
-import {useRouter} from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
-import {ImagePlus,Upload} from "lucide-react";
-import {createClient} from "@/lib/supabase/client";
+import { ImagePlus, Upload } from "lucide-react";
 
-export function CafeBrandingManager({cafeId,logoUrl,coverUrl}:{cafeId:string;logoUrl:string|null;coverUrl:string|null}){
- const router=useRouter();const [pending,setPending]=useState(false);const [message,setMessage]=useState("");
- async function upload(form:FormData){setPending(true);setMessage("");try{const client=createClient();const values:{logoUrl?:string;coverUrl?:string}={};for(const key of ["logo","cover"] as const){const file=form.get(key);if(!(file instanceof File)||file.size===0)continue;if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024)throw new Error("Pilih JPG, PNG, atau WebP berukuran maksimal 5 MB.");const extension=file.type==="image/jpeg"?"jpg":file.type.split("/")[1];const path=`${cafeId}/${key}-${crypto.randomUUID()}.${extension}`;const {error}=await client.storage.from("cafe-media").upload(path,file,{contentType:file.type,cacheControl:"3600",upsert:false});if(error)throw new Error(error.message);const {data}=client.storage.from("cafe-media").getPublicUrl(path);values[key==="logo"?"logoUrl":"coverUrl"]=data.publicUrl}if(!Object.keys(values).length)throw new Error("Pilih satu foto atau logo terlebih dahulu.");const response=await fetch(`/api/admin/${cafeId}`,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify(values)});const result=await response.json();if(!response.ok)throw new Error(result.error??"Perubahan belum tersimpan.");setMessage("Gambar kafe diperbarui.");router.refresh()}catch(error){setMessage(error instanceof Error?error.message:"Upload belum berhasil.")}finally{setPending(false)}}
- return <section className="dashboard-section branding-manager"><div className="section-heading"><div><span className="eyebrow">IDENTITAS KAFE</span><h2>Logo dan foto sampul</h2></div><ImagePlus size={18}/></div><p>JPG, PNG, atau WebP. Maksimal 5 MB per gambar.</p><div className="branding-previews">{logoUrl?<Image src={logoUrl} alt="Logo kafe saat ini" width={92} height={72} unoptimized/>:<div className="branding-empty">Logo belum diunggah</div>}{coverUrl?<Image src={coverUrl} alt="Foto sampul saat ini" width={190} height={72} unoptimized/>:<div className="branding-empty">Foto sampul belum diunggah</div>}</div><form className="branding-form" action={upload}><label>Logo<input name="logo" type="file" accept="image/jpeg,image/png,image/webp"/></label><label>Foto sampul<input name="cover" type="file" accept="image/jpeg,image/png,image/webp"/></label><button className="button button-dark" disabled={pending}>{pending?"Mengunggah...":"Unggah gambar"}<Upload size={15}/></button></form>{message&&<p role="status" className="action-message">{message}</p>}</section>;
+const ALLOWED_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/pjpeg",
+  "image/png",
+  "image/x-png",
+  "image/webp",
+]);
+
+function isAllowedImage(file: File) {
+  if (ALLOWED_TYPES.has(file.type.toLowerCase())) return true;
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  return ["jpg", "jpeg", "png", "webp"].includes(ext);
+}
+
+export function CafeBrandingManager({
+  cafeId,
+  logoUrl,
+  coverUrl,
+}: {
+  cafeId: string;
+  logoUrl: string | null;
+  coverUrl: string | null;
+}) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
+  const [uploadedMedia, setUploadedMedia] = useState<{ logoUrl?: string | null; coverUrl?: string | null }>({});
+
+  const currentLogoUrl = uploadedMedia.logoUrl !== undefined ? uploadedMedia.logoUrl : logoUrl;
+  const currentCoverUrl = uploadedMedia.coverUrl !== undefined ? uploadedMedia.coverUrl : coverUrl;
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const logoFile = form.get("logo");
+    const coverFile = form.get("cover");
+
+    const uploadPayload = new FormData();
+    let fileCount = 0;
+
+    for (const [key, entry] of [
+      ["logo", logoFile],
+      ["cover", coverFile],
+    ] as const) {
+      if (!(entry instanceof File) || entry.size === 0) continue;
+      if (!isAllowedImage(entry) || entry.size > 5 * 1024 * 1024) {
+        setIsError(true);
+        setMessage("Pilih JPG, PNG, atau WebP berukuran maksimal 5 MB.");
+        return;
+      }
+      uploadPayload.set(key, entry);
+      fileCount += 1;
+    }
+
+    if (fileCount === 0) {
+      setIsError(true);
+      setMessage("Pilih satu foto atau logo terlebih dahulu.");
+      return;
+    }
+
+    setPending(true);
+    setMessage("");
+    setIsError(false);
+
+    try {
+      const response = await fetch(`/api/admin/${cafeId}/media`, {
+        method: "POST",
+        body: uploadPayload,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Perubahan belum tersimpan.");
+
+      setUploadedMedia((current) => ({
+        logoUrl: result.data?.logo_url !== undefined ? result.data.logo_url : current.logoUrl,
+        coverUrl: result.data?.cover_url !== undefined ? result.data.cover_url : current.coverUrl,
+      }));
+      formElement.reset();
+      setMessage("Gambar kafe diperbarui.");
+      router.refresh();
+    } catch (error) {
+      setIsError(true);
+      setMessage(error instanceof Error ? error.message : "Upload belum berhasil.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <section className="dashboard-section branding-manager">
+      <div className="section-heading">
+        <div>
+          <span className="eyebrow">IDENTITAS KAFE</span>
+          <h2>Logo dan foto sampul</h2>
+        </div>
+        <ImagePlus size={18} />
+      </div>
+      <p>JPG, PNG, atau WebP. Maksimal 5 MB per gambar.</p>
+      <div className="branding-previews">
+        {currentLogoUrl ? (
+          <Image src={currentLogoUrl} alt="Logo kafe saat ini" width={92} height={72} unoptimized />
+        ) : (
+          <div className="branding-empty">Logo belum diunggah</div>
+        )}
+        {currentCoverUrl ? (
+          <Image src={currentCoverUrl} alt="Foto sampul saat ini" width={190} height={72} unoptimized />
+        ) : (
+          <div className="branding-empty">Foto sampul belum diunggah</div>
+        )}
+      </div>
+      <form className="branding-form" onSubmit={handleSubmit}>
+        <label>
+          Logo
+          <input name="logo" type="file" accept="image/jpeg,image/png,image/webp" />
+        </label>
+        <label>
+          Foto sampul
+          <input name="cover" type="file" accept="image/jpeg,image/png,image/webp" />
+        </label>
+        <button className="button button-dark" disabled={pending}>
+          {pending ? "Mengunggah..." : "Unggah gambar"}
+          <Upload size={15} />
+        </button>
+      </form>
+      {message && (
+        <p role="status" className={`form-message ${isError ? "error" : "success"}`}>
+          {message}
+        </p>
+      )}
+    </section>
+  );
 }
