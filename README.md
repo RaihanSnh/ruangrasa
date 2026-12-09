@@ -34,7 +34,7 @@ npx supabase start
 The first start downloads and launches the Supabase local services in Docker. Copy the local **Project URL** and **Publishable key** printed by the CLI into `.env.local`:
 
 ```dotenv
-NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.0:54321
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-local-publishable-key
 APP_URL=http://localhost:3000
 ```
@@ -53,7 +53,7 @@ Run this again whenever you want a clean local database. It deletes and recreate
 
 ### 4. Create optional local demo accounts
 
-The user seeder creates Auth users through the Supabase Auth Admin API and adds an Admin and Staff membership for the sample cafe. Choose your own local password; it must be at least 12 characters.
+The user seeder creates Auth users through the Supabase Auth Admin API. The Admin account is assigned to both sample cafes, `Senja & Senja` and `Ruang Pagi`. The Staff account is assigned to `Senja & Senja` only. This is why the SQL cafe seed alone has no owner: ownership is a user membership, so it is added after Auth accounts exist. Choose your own local password; it must be at least 12 characters.
 
 ```powershell
 $env:DEMO_PASSWORD = "choose-a-local-password"
@@ -62,7 +62,9 @@ $env:SEED_DEMO_USERS = "YES"
 npm run seed:users
 ```
 
-The script creates `admin@ruangrasa.local`, `staff@ruangrasa.local`, `customer1@ruangrasa.local`, and `customer2@ruangrasa.local`. Each account uses the password set in `DEMO_PASSWORD`. These credentials are for local development only. The script refuses to seed a remote host unless `ALLOW_REMOTE_DEMO_SEED=YES` is also set. Do not seed these demo accounts in production.
+Log in at `/login` using `admin@ruangrasa.local` to manage both cafes, or `staff@ruangrasa.local` to operate Senja & Senja. `customer1@ruangrasa.local` and `customer2@ruangrasa.local` are customer accounts. Every account uses the password you set in `DEMO_PASSWORD`; no demo password is committed. After login, the account name appears in the public navigation and the dashboard lists each assigned cafe. The script refuses to seed a remote host unless `ALLOW_REMOTE_DEMO_SEED=YES` is also set. Do not seed these demo accounts in production.
+
+New registrations can choose **Pelanggan** or **Admin kafe**. A cafe admin registers an account, confirms email if required, then completes `/onboard`; the new cafe is assigned to that account as `ADMIN`. Staff accounts are created by an Admin from the cafe dashboard using **Undang staff**. Staff receive a cafe-specific `STAFF` membership through Supabase Auth email invitation. A customer account can still make personal reservations even when it also has cafe memberships.
 
 ### 5. Run the app
 
@@ -82,6 +84,7 @@ The schema is in the ordered migrations below:
 | `202612080002_transaction_functions.sql` | Atomic reservation allocation, pre-order, payment, refund, loyalty, cafe onboarding, and reservation change functions. |
 | `202612080003_midtrans_webhooks.sql` | Idempotent payment webhook event handling and trusted payment state changes. |
 | `202612080004_cafe_media.sql` | Public cafe image bucket and membership-scoped Admin upload policies. |
+| `202612080005_selected_table_booking.sql` | Validates customer-selected table codes and configured combinations inside the atomic booking transaction; exposes public room combination labels. |
 
 The local `npx supabase db reset` command runs both migrations and sample cafe seed data. To inspect migration state:
 
@@ -121,7 +124,7 @@ This includes `supabase/seed.sql` in the remote push. Review the target shown by
 
 ### 3. Configure Supabase Auth URLs
 
-In Supabase Dashboard, open **Authentication → URL Configuration**. Set the Site URL to the deployed Vercel URL and add the preview and production callback URLs that you use. The app uses Supabase SSR cookie sessions and refreshes them in `proxy.ts`.
+In Supabase Dashboard, open **Authentication → URL Configuration**. Set the Site URL to the deployed Vercel URL and add the exact production and preview callback URLs, including `/auth/callback`. For local development the callback is `http://localhost:3000/auth/callback`. The app exchanges the confirmation code for a Supabase SSR cookie session, then redirects cafe admins to onboarding or customers to their dashboard.
 
 ## Deploy to Vercel
 
@@ -187,7 +190,7 @@ All API routes are Next.js Route Handlers under `app/api`. Requests and response
 | Method and path | Access | Purpose |
 | --- | --- | --- |
 | `GET /api/reservations` | Customer | List the signed-in user's reservations. |
-| `POST /api/reservations` | Customer | Atomically reserve tables or a private room. The server calls `reserve_tables(...)`; client-supplied availability is never trusted. |
+| `POST /api/reservations` | Customer | Atomically reserve the selected table codes or a private room. The server calls `reserve_tables_selected(...)`; availability, seat capacity, combination membership, cafe hours, and conflicts are rechecked inside PostgreSQL. |
 | `POST /api/reservations/[id]/change-requests` | Reservation owner | Submit a change or cancellation request. |
 | `GET /api/reservations/[id]/change-requests` | Request owner | Read the signed-in user's change requests. |
 | `POST /api/pre-orders` | Customer | Submit menu item IDs and quantities for a reservation. The database recalculates prices and validates stock. |
@@ -208,6 +211,7 @@ Example reservation request:
   "startsAt": "2026-12-20T10:00:00+07:00",
   "guestCount": 3,
   "privateRoom": false,
+  "tableIds": ["table-uuid"],
   "name": "Guest name",
   "phone": "+628123456789",
   "notes": "Near the window, if available"
@@ -293,6 +297,7 @@ Vitest covers critical pure business rules. Playwright checks public discovery a
 ## Important implementation notes
 
 - Reservation allocation uses a PostgreSQL transaction and a per-room advisory lock. It checks opening hours, closures, capacity, buffer time, maintenance, active allocations, and expired holds at commit time.
+- Customers see available table codes such as `A1` and `A2`, select the tables for their party, and see the chosen codes in their confirmation and dashboard. Admins define which tables may be joined; the booking function rejects invalid combinations and rechecks all selected tables under the same room lock.
 - Public cafe/catalog data is readable without a session. Private records are subject to RLS and ownership or cafe membership checks.
 - Payment amounts are calculated on the server. Payments are not marked paid by a browser redirect. Midtrans payment status requires a valid webhook.
 - Refund completion is not simulated. Staff must process the refund with the provider or approved manual process, then record its reference and status.
