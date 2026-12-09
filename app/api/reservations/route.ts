@@ -21,11 +21,12 @@ export async function POST(request: Request) {
     const input = reservationSchema.safeParse(await request.json());
     if (!input.success) return NextResponse.json({ error: "Data reservasi tidak valid.", details: input.error.flatten() }, { status: 400 });
     const value = input.data;
-    const { data, error } = await supabase.rpc("reserve_tables", {
+    const { data, error } = await supabase.rpc("reserve_tables_selected", {
       p_cafe_id: value.cafeId, p_room_id: value.roomId, p_starts_at: value.startsAt, p_guest_count: value.guestCount,
-      p_private: value.privateRoom, p_name: value.name, p_phone: value.phone, p_notes: value.notes,
+      p_private: value.privateRoom, p_name: value.name, p_phone: value.phone, p_notes: value.notes, p_table_ids: value.tableIds,
     });
     if (error) return NextResponse.json({ error: error.message }, { status: 409 });
-    return NextResponse.json({ data }, { status: 201 });
+    const { data: allocation } = await supabase.from("reservation_tables").select("cafe_tables(label)").eq("reservation_id", data.id);
+    return NextResponse.json({ data: { ...data, table_labels: (allocation ?? []).map((row) => (row.cafe_tables as unknown as { label: string } | null)?.label).filter(Boolean) } }, { status: 201 });
   } catch { return NextResponse.json({ error: "Tidak dapat membuat reservasi saat ini." }, { status: 503 }); }
 }
